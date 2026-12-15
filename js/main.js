@@ -91,6 +91,7 @@
   var lbMeta = document.getElementById('lb-meta');
   var lbCount = document.getElementById('lb-count');
   var lbPhName = document.getElementById('lb-ph-name');
+  var lbCaption = lb ? lb.querySelector('.lb-caption') : null;
   var lbClose = lb ? lb.querySelector('[data-lb="close"]') : null;
   var lbItems = [];
   var lbIndex = 0;
@@ -102,6 +103,9 @@
 
     lb.classList.remove('is-missing');
     lbImg.classList.remove('is-loaded');
+    lbCaption.classList.remove('is-anim');
+    void lbCaption.offsetWidth;
+    lbCaption.classList.add('is-anim');
     lbTitle.textContent = item.name;
     lbMeta.textContent = '';
     lbCount.textContent = (lbIndex + 1) + ' / ' + lbItems.length;
@@ -125,6 +129,11 @@
     renderLightbox();
     lb.hidden = false;
     document.body.classList.add('lb-open');
+    if (!reduceMotion.matches) {
+      lb.classList.remove('is-entering');
+      void lb.offsetWidth;
+      lb.classList.add('is-entering');
+    }
     if (lbClose) lbClose.focus();
   }
 
@@ -303,7 +312,7 @@
     new ResizeObserver(layoutGallery).observe(pvGallery);
   }
 
-  function pvThumb(img, project, index, eager) {
+  function pvThumb(img, project, index, eager, reduce) {
     var open = el('button', 'pv-thumb');
     open.type = 'button';
     open.setAttribute('aria-label', 'Open image ' + (index + 1) + ' of ' + project.images.length + ' from ' + project.name + ' full screen');
@@ -316,6 +325,12 @@
     if (img.h) image.height = img.h;
     image.loading = eager ? 'eager' : 'lazy';
     image.decoding = 'async';
+    if (!reduce) {
+      open.classList.add('pv-thumb--fade');
+      var shown = function () { open.classList.add('is-shown'); };
+      image.addEventListener('load', shown, { once: true });
+      if (image.complete && image.naturalWidth > 0) shown();
+    }
     inner.appendChild(image);
     inner.appendChild(placeholder(project));
 
@@ -344,7 +359,7 @@
 
     pvGallery.textContent = '';
     project.images.forEach(function (img, i) {
-      pvGallery.appendChild(pvThumb(img, project, i, i < 8));
+      pvGallery.appendChild(pvThumb(img, project, i, i < 8, reduceMotion.matches));
     });
 
     pvCurrent = index;
@@ -352,6 +367,16 @@
     pvScroll.scrollTop = 0;
     pv.hidden = false;
     pvOpen = true;
+    pv.classList.remove('is-opening');
+    var head = pv.querySelector('.pv-head');
+    head.classList.remove('is-anim');
+    void head.offsetWidth;
+    head.classList.add('is-anim');
+    if (!reduceMotion.matches) {
+      pv.classList.remove('is-entering');
+      void pv.offsetWidth;
+      pv.classList.add('is-entering', 'is-opening');
+    }
     layoutGallery();
     /* Run again once the scrollbar and fonts have settled. */
     if (window.requestAnimationFrame) window.requestAnimationFrame(layoutGallery);
@@ -431,14 +456,89 @@
       });
     }, { rootMargin: '0px 0px -8% 0px', threshold: 0.08 });
 
+    /* Small stagger inside a group (timeline rows, facts, services, cards). */
     Array.prototype.forEach.call(revealNodes, function (node) {
+      var siblings = node.parentElement
+        ? node.parentElement.querySelectorAll(':scope > .reveal') : [];
+      var pos = Array.prototype.indexOf.call(siblings, node);
+      if (pos > 0) node.style.setProperty('--reveal-delay', (pos * 0.07) + 's');
       observer.observe(node);
     });
+    /* Safety net: reveal anything already in view if IO never fires.
+       Below-fold items keep their later fade (IO observes them for real). */
+    window.setTimeout(function () {
+      var vh = window.innerHeight || 0;
+      Array.prototype.forEach.call(revealNodes, function (node) {
+        if (node.classList.contains('is-in')) return;
+        var r = node.getBoundingClientRect();
+        if (r.top < vh && r.bottom > 0) node.classList.add('is-in');
+      });
+    }, 4500);
   } else {
     Array.prototype.forEach.call(revealNodes, function (node) {
       node.classList.add('is-in');
     });
   }
+
+  /* --- header state, active section, scroll progress -------------------- */
+
+  var header = document.querySelector('.site-header');
+  var progressBar = document.getElementById('scroll-progress-bar');
+  var navLinks = document.querySelectorAll('.site-nav a');
+  var ticking = false;
+
+  function onScroll() {
+    if (ticking) return;
+    ticking = true;
+    window.requestAnimationFrame(function () {
+      ticking = false;
+      var y = window.scrollY || document.documentElement.scrollTop || 0;
+      if (header) header.classList.toggle('is-scrolled', y > 24);
+      if (progressBar && !reduceMotion.matches) {
+        var max = document.documentElement.scrollHeight - window.innerHeight;
+        var p = max > 0 ? Math.min(1, Math.max(0, y / max)) : 0;
+        progressBar.style.transform = 'scaleX(' + p + ')';
+      }
+    });
+  }
+  window.addEventListener('scroll', onScroll, { passive: true });
+  onScroll();
+
+  if ('IntersectionObserver' in window) {
+    var sectionIds = ['experience', 'work', 'about', 'services', 'contact'];
+    var navObs = new IntersectionObserver(function (entries) {
+      entries.forEach(function (entry) {
+        if (!entry.isIntersecting) return;
+        var id = '#' + entry.target.id;
+        Array.prototype.forEach.call(navLinks, function (link) {
+          var on = link.getAttribute('href') === id;
+          link.classList.toggle('is-active', on);
+          if (on) link.setAttribute('aria-current', 'true');
+          else link.removeAttribute('aria-current');
+        });
+      });
+    }, { rootMargin: '-38% 0px -52% 0px', threshold: 0 });
+    sectionIds.forEach(function (id) {
+      var sec = document.getElementById(id);
+      if (sec) navObs.observe(sec);
+    });
+  }
+
+  /* --- hero entrance ----------------------------------------------------- */
+
+  (function () {
+    var hero = document.querySelector('.hero');
+    if (!hero) return;
+    if (reduceMotion.matches) { hero.classList.add('hero-in'); return; }
+    var play = function () {
+      window.requestAnimationFrame(function () { hero.classList.add('hero-in'); });
+    };
+    if (document.readyState === 'loading') {
+      document.addEventListener('DOMContentLoaded', play, { once: true });
+    } else play();
+    /* Safety net: if this never runs, the lines must still show. */
+    window.setTimeout(function () { hero.classList.add('hero-in'); }, 1200);
+  })();
 
   /* --- footer year ------------------------------------------------------ */
 

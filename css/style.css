@@ -167,6 +167,34 @@ input, textarea, select { font: inherit; color: inherit; }
   gap: clamp(14px, 2.2vw, 32px);
 }
 
+/* Scrolled header: solid dark bar and a touch taller shadow line. */
+.site-header { transition: background-color 0.35s var(--ease), border-color 0.35s var(--ease); }
+.site-header.is-scrolled {
+  background: rgba(17, 17, 18, 0.94);
+  border-bottom-color: var(--line);
+}
+.site-nav a.is-active {
+  color: var(--ink);
+  background-size: 100% 1px;
+}
+
+/* Thin reading progress bar at the very top (transform only). */
+.scroll-progress {
+  position: fixed;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: 2px;
+  z-index: 130;
+  pointer-events: none;
+}
+.scroll-progress-bar {
+  height: 100%;
+  background: var(--accent);
+  transform: scaleX(0);
+  transform-origin: 0 50%;
+}
+
 .site-nav a {
   position: relative;
   padding-block: 6px;
@@ -185,11 +213,63 @@ input, textarea, select { font: inherit; color: inherit; }
 
 /* 5. Hero ------------------------------------------------------------------ */
 .hero {
+  position: relative;
+  overflow: hidden;
+  isolation: isolate;
   display: flex;
   align-items: center;
   min-height: calc(100svh - var(--header-h));
   padding-block: clamp(40px, 7vh, 96px) clamp(48px, 8vh, 96px);
 }
+/* Soft orange glow that drifts very slowly behind the hero title. */
+.hero::before {
+  content: "";
+  position: absolute;
+  z-index: -1;
+  inset: -30% -10% auto auto;
+  width: min(62vw, 760px);
+  height: min(62vw, 760px);
+  border-radius: 50%;
+  background: radial-gradient(circle, rgba(242, 107, 33, 0.13) 0%, rgba(242, 107, 33, 0) 62%);
+  animation: heroGlow 16s ease-in-out infinite alternate;
+  pointer-events: none;
+}
+@keyframes heroGlow {
+  from { transform: translate3d(0, 0, 0) scale(1); }
+  to { transform: translate3d(-4%, 3%, 0) scale(1.08); }
+}
+/* Entrance: lines rise once on load (JS adds .hero-in; no-JS stays visible). */
+.js .hero-top,
+.js .hero-line,
+.js .hero-lead,
+.js .hero-actions,
+.js .hero-avail,
+.js .hero-alias,
+.js .hero .cta { opacity: 0; }
+.js .hero-line { transform: translateY(0.35em); }
+.js .hero-lead,
+.js .hero-avail,
+.js .hero-alias { transform: translateY(14px); }
+.js .hero-in .hero-top,
+.js .hero-in .hero-line,
+.js .hero-in .hero-lead,
+.js .hero-in .hero-actions,
+.js .hero-in .hero-avail,
+.js .hero-in .hero-alias,
+.js .hero-in .hero .cta {
+  opacity: 1;
+  transform: none;
+  transition: opacity 0.9s var(--ease), transform 0.9s var(--ease);
+  transition-delay: var(--hero-delay, 0s);
+}
+.js .hero-in .hero-top { --hero-delay: 0.05s; }
+.js .hero-in .hero-line:nth-child(1) { --hero-delay: 0.15s; }
+.js .hero-in .hero-line:nth-child(2) { --hero-delay: 0.28s; }
+.js .hero-in .hero-lead { --hero-delay: 0.45s; }
+.js .hero-in .hero-actions { --hero-delay: 0.58s; }
+.js .hero-in .hero-avail { --hero-delay: 0.7s; }
+.js .hero-in .hero-alias { --hero-delay: 0.78s; }
+.js .hero-in .hero .cta { --hero-delay: 0.62s; }
 .hero-inner { width: 100%; }
 
 .hero-top {
@@ -283,6 +363,12 @@ input, textarea, select { font: inherit; color: inherit; }
   border-radius: 50%;
   background: #3ecf6a;
   flex: none;
+  animation: availPulse 2.4s ease-in-out infinite;
+}
+@keyframes availPulse {
+  0% { box-shadow: 0 0 0 0 rgba(62, 207, 106, 0.45); }
+  70% { box-shadow: 0 0 0 7px rgba(62, 207, 106, 0); }
+  100% { box-shadow: 0 0 0 0 rgba(62, 207, 106, 0); }
 }
 
 .hero-btn {
@@ -334,6 +420,11 @@ input, textarea, select { font: inherit; color: inherit; }
 }
 .cta:hover .cta-arrow,
 .cta:focus-visible .cta-arrow { transform: translate(2px, 3px); }
+
+/* Download button: small nudge on the arrow. */
+.hero-btn .dl-arrow { display: inline-block; transition: transform 0.3s var(--ease); }
+.hero-btn:hover .dl-arrow,
+.hero-btn:focus-visible .dl-arrow { transform: translateY(2px); }
 
 .cta--solid {
   background: var(--accent);
@@ -1161,6 +1252,53 @@ body.lb-open { overflow: hidden; }
 .pv-thumb.is-missing img { display: none; }
 .pv-thumb.is-missing .shot-ph { display: flex; aspect-ratio: 4 / 3; }
 
+/* Gallery thumbnails fade in as they load (soft blur-up, transform/opacity). */
+.pv-thumb--fade .pv-thumb-inner img {
+  opacity: 0;
+  filter: blur(6px);
+  transform: scale(1.02);
+  transition: opacity 0.45s var(--ease), filter 0.45s var(--ease), transform 0.45s var(--ease);
+}
+.pv-thumb--fade.is-shown .pv-thumb-inner img {
+  opacity: 1;
+  filter: none;
+  transform: none;
+}
+/* Stagger follows the natural DOM order; JS only adds .is-shown on load. */
+.pv-thumb--fade .pv-thumb-inner { transition-delay: 0s; }
+
+/* Project view + lightbox entrance (fade + slight scale, once). */
+.project-view.is-entering .pv-scroll { animation: pvIn 0.4s var(--ease) both; }
+.project-view.is-entering .pv-inner { animation: pvInnerIn 0.5s var(--ease) 0.05s both; }
+@keyframes pvIn {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+@keyframes pvInnerIn {
+  from { opacity: 0; transform: translateY(14px) scale(0.995); }
+  to { opacity: 1; transform: none; }
+}
+.pv-head.is-anim { animation: pvHeadIn 0.55s var(--ease) both; }
+@keyframes pvHeadIn {
+  from { opacity: 0; transform: translateY(12px); }
+  to { opacity: 1; transform: none; }
+}
+.lightbox.is-entering .lb-body { animation: lbIn 0.35s var(--ease) both; }
+@keyframes lbIn {
+  from { opacity: 0; transform: scale(0.985); }
+  to { opacity: 1; transform: none; }
+}
+.lb-caption.is-anim { animation: lbCapIn 0.35s var(--ease) both; }
+@keyframes lbCapIn {
+  from { opacity: 0; transform: translateY(6px); }
+  to { opacity: 1; transform: none; }
+}
+.lb-frame img.is-loaded { animation: lbImgIn 0.4s var(--ease) both; }
+@keyframes lbImgIn {
+  from { opacity: 0; transform: scale(0.99); }
+  to { opacity: 1; transform: none; }
+}
+
 /* 10c. Experience timeline -------------------------------------------------- */
 .timeline {
   display: grid;
@@ -1455,11 +1593,17 @@ body.lb-open { overflow: hidden; }
   opacity: 0;
   transform: translateY(22px);
   transition: opacity 0.8s var(--ease), transform 0.8s var(--ease);
+  transition-delay: var(--reveal-delay, 0s);
+  will-change: opacity, transform;
 }
 .js .reveal.is-in {
   opacity: 1;
   transform: none;
+  will-change: auto;
 }
+/* Card hover lift must win over the reveal end state. */
+.js .project-card.reveal.is-in:hover,
+.js .project-card.reveal.is-in:focus-visible { transform: translateY(-4px); }
 
 @media (prefers-reduced-motion: reduce) {
   html { scroll-behavior: auto; }
@@ -1480,6 +1624,28 @@ body.lb-open { overflow: hidden; }
   .project-card:hover .project-name { transform: none; }
   .pv-thumb img { transition: none; }
   .pv-thumb:hover img { transform: none; }
+  /* New motion: everything becomes instant or static. */
+  .js .hero-top,
+  .js .hero-line,
+  .js .hero-lead,
+  .js .hero-actions,
+  .js .hero-avail,
+  .js .hero-alias,
+  .js .hero .cta { opacity: 1 !important; transform: none !important; transition: none !important; }
+  .hero::before { animation: none; }
+  .avail-dot { animation: none; }
+  .scroll-progress { display: none; }
+  .site-header { transition: none; }
+  .pv-thumb--fade .pv-thumb-inner img { opacity: 1; filter: none; transform: none; transition: none; }
+  .project-view.is-entering .pv-scroll,
+  .project-view.is-entering .pv-inner,
+  .pv-head.is-anim,
+  .lightbox.is-entering .lb-body,
+  .lb-caption.is-anim,
+  .lb-frame img.is-loaded { animation: none; }
+  .hero-btn .dl-arrow { transition: none; }
+  .hero-btn:hover .dl-arrow,
+  .hero-btn:focus-visible .dl-arrow { transform: none; }
 }
 
 /* 16. Responsive ----------------------------------------------------------- */
