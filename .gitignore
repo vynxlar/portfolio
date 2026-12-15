@@ -1,0 +1,10 @@
+# Temp / build files — not needed by the live site
+_pdf_tmp/
+_pdf_old/
+build_pdf.py
+preview_p*.png
+cover-preview.png
+.cloud-attachments/
+.freebuff/
+.DS_Store
+Thumbs.db
