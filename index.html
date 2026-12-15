@@ -24,7 +24,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;600;700&display=swap">
-  <link rel="stylesheet" href="css/style.css?v=9">
+  <link rel="stylesheet" href="css/style.css?v=11">
 
   <script>
     document.documentElement.classList.remove('no-js');
@@ -232,7 +232,11 @@
             <ul class="contact-list">
               <li>
                 <span class="label">Email</span>
-                <a href="mailto:atiqshahriyer1@gmail.com">atiqshahriyer1@gmail.com</a>
+                <span class="contact-email-row">
+                  <a href="mailto:atiqshahriyer1@gmail.com">atiqshahriyer1@gmail.com</a>
+                  <button class="copy-email-btn" type="button" id="copy-email" aria-label="Copy email address">Copy email</button>
+                  <span class="copy-email-status" id="copy-email-status" role="status" aria-live="polite"></span>
+                </span>
               </li>
               <li>
                 <span class="label">Phone</span>
@@ -340,7 +344,10 @@
     </div>
   </div>
 
+  <!-- Back to top: shown after scrolling (plain anchor, no-JS friendly). -->
+  <a class="back-to-top" id="back-to-top" href="#top" aria-label="Back to top" title="Back to top">↑</a>
+
   <script src="js/projects.js?v=7"></script>
-  <script src="js/main.js?v=15"></script>
+  <script src="js/main.js?v=17"></script>
 </body>
 </html>

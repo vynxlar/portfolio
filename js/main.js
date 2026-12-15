@@ -83,6 +83,91 @@
     return button;
   }
 
+  /* --- scroll lock -------------------------------------------------------- */
+  /* Locks background scroll while a gallery/lightbox is open (body.lb-open
+     already sets overflow:hidden + position:fixed; this remembers position). */
+  var savedScrollY = 0;
+  var scrollLocked = false;
+  function lockScroll() {
+    if (scrollLocked) return;
+    scrollLocked = true;
+    savedScrollY = window.scrollY || document.documentElement.scrollTop || 0;
+    document.body.classList.add('lb-open');
+  }
+  function unlockScroll() {
+    if (!scrollLocked) return;
+    scrollLocked = false;
+    document.body.classList.remove('lb-open');
+    window.scrollTo(0, savedScrollY);
+  }
+
+  /* --- deep links --------------------------------------------------------- */
+  /* Hash grammar: [section] | #<pid> | #<pid>/<n>  (pid = project id from
+     js/projects.js, n = 1-based design number). Plain section hashes
+     (#work, #about, ...) and unknown hashes leave the page untouched. */
+  var SECTION_IDS = ['experience', 'work', 'about', 'services', 'contact', 'top'];
+  var suppressHash = false;
+  /* True while applyHash() is reacting to a hash the browser already set
+     (back/forward, manual hash change). Hash writes are skipped then, so
+     forward history is never overwritten and section hashes stay intact. */
+  var applyingHash = false;
+  function projectIndexById(id) {
+    for (var i = 0; i < projects.length; i++) {
+      if (projects[i].id === id) return i;
+    }
+    return -1;
+  }
+  /* Friendly aliases: the brief's example used the plural gallery name. */
+  var SLUG_ALIASES = { posters: 'poster', brands: 'brand', uiux: 'web', typography: 'type', moreworks: 'more' };
+  function parseHash() {
+    var h = window.location.hash.replace(/^#/, '');
+    if (!h) return null;
+    var parts = h.split('/');
+    var slug = SLUG_ALIASES[parts[0]] || parts[0];
+    var idx = projectIndexById(slug);
+    if (idx < 0) return null;
+    var num = null;
+    if (parts.length > 1 && parts[1]) {
+      var n = parseInt(parts[1], 10);
+      if (!isNaN(n) && n >= 1 && n <= projects[idx].images.length) num = n;
+    }
+    return { index: idx, num: num };
+  }
+  function hashFor(index, num) {
+    var id = projects[index].id;
+    return '#' + id + (num ? '/' + num : '');
+  }
+  function setHash(hash) {
+    if (applyingHash) return;
+    if (window.location.hash === hash) return;
+    suppressHash = true;
+    window.history.pushState(null, '', hash);
+    /* pushState does not fire hashchange; clear the flag next tick. */
+    window.setTimeout(function () { suppressHash = false; }, 0);
+  }
+  function clearHash() {
+    suppressHash = true;
+    window.history.pushState(null, '', window.location.pathname + window.location.search);
+    window.setTimeout(function () { suppressHash = false; }, 0);
+  }
+  /* Rewrites the current history entry in place (no new entry). Used when
+     stepping through lightbox images and when closing a view, so Back goes
+     lightbox -> gallery -> page instead of retracing every image/close. */
+  function replaceHash(hash) {
+    if (applyingHash) return;
+    if (window.location.hash === hash) return;
+    suppressHash = true;
+    window.history.replaceState(null, '', hash);
+    window.setTimeout(function () { suppressHash = false; }, 0);
+  }
+  function replaceCleanUrl() {
+    if (applyingHash) return;
+    if (!window.location.hash) return;
+    suppressHash = true;
+    window.history.replaceState(null, '', window.location.pathname + window.location.search);
+    window.setTimeout(function () { suppressHash = false; }, 0);
+  }
+
   /* --- lightbox --------------------------------------------------------- */
 
   var lb = document.getElementById('lightbox');
@@ -128,7 +213,7 @@
     lbIndex = index;
     renderLightbox();
     lb.hidden = false;
-    document.body.classList.add('lb-open');
+    lockScroll();
     if (!reduceMotion.matches) {
       lb.classList.remove('is-entering');
       void lb.offsetWidth;
@@ -140,10 +225,26 @@
   function closeLightbox() {
     if (!lb || lb.hidden) return;
     lb.hidden = true;
-    if (!pvOpen) document.body.classList.remove('lb-open');
+    if (!pvOpen) unlockScroll();
+    /* Keep the URL in step with what is on screen: back to the gallery
+       hash, or to the clean URL if there is no gallery underneath. */
+    if (pvOpen && pvCurrent >= 0) replaceHash(hashFor(pvCurrent, null));
+    else replaceCleanUrl();
     lbImg.removeAttribute('src');
     lb.classList.remove('is-missing');
     if (lastFocus && typeof lastFocus.focus === 'function') lastFocus.focus();
+  }
+
+  /* Warm the neighbours so prev/next feels instant. */
+  function preloadNeighbours() {
+    if (!lbItems.length) return;
+    [lbIndex - 1, lbIndex + 1].forEach(function (i) {
+      var n = lbItems.length;
+      var item = lbItems[(i + n) % n];
+      if (!item) return;
+      var im = new Image();
+      im.src = assetPath(item.src);
+    });
   }
 
   function stepLightbox(delta) {
@@ -151,6 +252,10 @@
     if (!total) return;
     lbIndex = (lbIndex + delta + total) % total;
     renderLightbox();
+    preloadNeighbours();
+    /* Replace, don't push: browsing images must not flood the history,
+       so one Back press lands on the gallery. */
+    if (pvOpen && pvCurrent >= 0) replaceHash(hashFor(pvCurrent, lbIndex + 1));
   }
 
   if (lb) {
@@ -166,6 +271,23 @@
       if (event.target === lb) closeLightbox();
     });
 
+    /* Touch swipe: left/right steps, down closes. Passive so taps still work. */
+    var touchX = null, touchY = null;
+    lb.addEventListener('touchstart', function (event) {
+      var t = event.changedTouches[0];
+      touchX = t.clientX; touchY = t.clientY;
+    }, { passive: true });
+    lb.addEventListener('touchend', function (event) {
+      if (touchX === null) return;
+      var t = event.changedTouches[0];
+      var dx = t.clientX - touchX;
+      var dy = t.clientY - touchY;
+      touchX = touchY = null;
+      if (Math.abs(dx) < 48 && Math.abs(dy) < 48) return;
+      if (Math.abs(dx) >= Math.abs(dy)) stepLightbox(dx < 0 ? 1 : -1);
+      else if (dy > 60) closeLightbox();
+    }, { passive: true });
+
     document.addEventListener('keydown', function (event) {
       if (lb.hidden) return;
 
@@ -179,6 +301,13 @@
       } else if (event.key === 'ArrowLeft') {
         event.preventDefault();
         stepLightbox(-1);
+      } else if (event.key === ' ' || event.key === 'Spacebar') {
+        /* Space steps forward, unless focus is on a button (native press). */
+        var tag = document.activeElement && document.activeElement.tagName;
+        if (tag !== 'BUTTON' && tag !== 'A' && tag !== 'INPUT' && tag !== 'TEXTAREA' && tag !== 'SELECT') {
+          event.preventDefault();
+          stepLightbox(1);
+        }
       } else if (event.key === 'Tab') {
         var focusable = lb.querySelectorAll('button, [href]');
         var list = Array.prototype.filter.call(focusable, function (node) {
@@ -215,7 +344,11 @@
     var items = project.images.map(function (img) {
       return { src: img.src, alt: img.alt || '', name: project.name };
     });
+    var im = new Image();
+    im.src = assetPath(project.images[index].src);
     openLightbox(items, index);
+    preloadNeighbours();
+    setHash(hashFor(pvCurrent, index + 1));
   }
 
   var pvCurrent = -1;
@@ -325,6 +458,8 @@
     if (img.h) image.height = img.h;
     image.loading = eager ? 'eager' : 'lazy';
     image.decoding = 'async';
+    /* fetchpriority hint: first thumbs win the race to be ready. */
+    try { image.fetchPriority = eager ? 'high' : 'low'; } catch (e) {}
     if (!reduce) {
       open.classList.add('pv-thumb--fade');
       var shown = function () { open.classList.add('is-shown'); };
@@ -367,6 +502,8 @@
     pvScroll.scrollTop = 0;
     pv.hidden = false;
     pvOpen = true;
+    lockScroll();
+    setHash(hashFor(index, null));
     pv.classList.remove('is-opening');
     var head = pv.querySelector('.pv-head');
     head.classList.remove('is-anim');
@@ -381,7 +518,6 @@
     /* Run again once the scrollbar and fonts have settled. */
     if (window.requestAnimationFrame) window.requestAnimationFrame(layoutGallery);
     window.setTimeout(layoutGallery, 80);
-    document.body.classList.add('lb-open');
     if (pvClose) pvClose.focus();
   }
 
@@ -390,7 +526,9 @@
     pvOpen = false;
     pvCurrent = -1;
     pv.hidden = true;
-    document.body.classList.remove('lb-open');
+    unlockScroll();
+    /* Closing the gallery returns to the clean URL (current entry only). */
+    replaceCleanUrl();
     pvGallery.textContent = '';
     if (pvLastFocus && typeof pvLastFocus.focus === 'function') pvLastFocus.focus();
   }
@@ -432,6 +570,50 @@
     });
   }
 
+  /* --- deep-link sync ----------------------------------------------------- */
+
+  function applyHash(fromPop) {
+    applyingHash = true;
+    try { applyHashInner(fromPop); } finally { applyingHash = false; }
+  }
+
+  function applyHashInner(fromPop) {
+    var target = parseHash();
+    if (!target) {
+      /* Section hash (#work, #about...) or no hash: close any open view and
+         leave the page (and the section scroll) to the browser. */
+      if (lb && !lb.hidden) closeLightbox();
+      if (pvOpen) closeProject();
+      return;
+    }
+    if (pvCurrent !== target.index || !pvOpen) {
+      openProject(target.index);
+    }
+    if (target.num && (!lb || lb.hidden || lbIndex !== target.num - 1)) {
+      /* openInLightbox would push a new hash entry; on load/popstate we
+         must not add history, so open the lightbox directly. */
+      var project = projects[target.index];
+      var items = project.images.map(function (img) {
+        return { src: img.src, alt: img.alt || '', name: project.name };
+      });
+      lastFocus = document.activeElement;
+      openLightbox(items, target.num - 1);
+      preloadNeighbours();
+    } else if (!target.num && lb && !lb.hidden) {
+      closeLightbox();
+    }
+  }
+
+  window.addEventListener('hashchange', function () {
+    if (suppressHash) return;
+    applyHash(false);
+  });
+  window.addEventListener('popstate', function () {
+    /* Back/forward: hash already changed by the browser. */
+    suppressHash = false;
+    applyHash(true);
+  });
+
   /* --- render ----------------------------------------------------------- */
 
   var grid = document.getElementById('projects');
@@ -442,6 +624,40 @@
     });
     grid.appendChild(frag);
   }
+
+  /* Open a deep-linked gallery/image straight away (unknown hash = no-op). */
+  (function () {
+    var target = parseHash();
+    if (!target) return;
+    applyingHash = true;
+    try {
+      openProject(target.index);
+      if (target.num) {
+        var project = projects[target.index];
+        var items = project.images.map(function (img) {
+          return { src: img.src, alt: img.alt || '', name: project.name };
+        });
+        openLightbox(items, target.num - 1);
+      }
+    } finally { applyingHash = false; }
+  })();
+
+  /* Warm the first thumbnail of every project cover at idle, so opening
+     any gallery feels instant. Low priority, only after first paint. */
+  (function () {
+    var warm = function () {
+      projects.forEach(function (project) {
+        var cover = project.cover || (project.images && project.images[0]);
+        if (!cover) return;
+        var im = new Image();
+        try { im.fetchPriority = 'low'; } catch (e) {}
+        im.decoding = 'async';
+        im.src = thumbPath(cover.src);
+      });
+    };
+    if ('requestIdleCallback' in window) window.requestIdleCallback(warm, { timeout: 2000 });
+    else window.setTimeout(warm, 1200);
+  })();
 
   /* --- scroll reveal ---------------------------------------------------- */
 
@@ -494,6 +710,8 @@
       ticking = false;
       var y = window.scrollY || document.documentElement.scrollTop || 0;
       if (header) header.classList.toggle('is-scrolled', y > 24);
+      var btt = document.getElementById('back-to-top');
+      if (btt) btt.classList.toggle('is-visible', y > window.innerHeight * 0.9);
       if (progressBar && !reduceMotion.matches) {
         var max = document.documentElement.scrollHeight - window.innerHeight;
         var p = max > 0 ? Math.min(1, Math.max(0, y / max)) : 0;
@@ -538,6 +756,44 @@
     } else play();
     /* Safety net: if this never runs, the lines must still show. */
     window.setTimeout(function () { hero.classList.add('hero-in'); }, 1200);
+  })();
+
+  /* --- copy email --------------------------------------------------------- */
+
+  (function () {
+    var btn = document.getElementById('copy-email');
+    var status = document.getElementById('copy-email-status');
+    if (!btn) return;
+    var EMAIL = 'atiqshahriyer1@gmail.com';
+    var timer = null;
+    function show(msg) {
+      if (!status) return;
+      status.textContent = msg;
+      if (timer) window.clearTimeout(timer);
+      timer = window.setTimeout(function () { status.textContent = ''; }, 2200);
+    }
+    function fallbackCopy() {
+      var ta = document.createElement('textarea');
+      ta.value = EMAIL;
+      ta.setAttribute('readonly', '');
+      ta.style.position = 'fixed';
+      ta.style.opacity = '0';
+      document.body.appendChild(ta);
+      ta.select();
+      var ok = false;
+      try { ok = document.execCommand('copy'); } catch (e) {}
+      document.body.removeChild(ta);
+      show(ok ? 'Copied!' : EMAIL);
+    }
+    btn.addEventListener('click', function () {
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        navigator.clipboard.writeText(EMAIL).then(function () {
+          show('Copied!');
+        }, fallbackCopy);
+      } else {
+        fallbackCopy();
+      }
+    });
   })();
 
   /* --- footer year ------------------------------------------------------ */

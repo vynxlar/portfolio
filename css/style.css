@@ -865,7 +865,8 @@ input, textarea, select { font: inherit; color: inherit; }
   font-size: 0.78rem;
   line-height: 1.35;
   letter-spacing: 0.01em;
-  color: var(--ink-3);
+  /* AA on the dark card ground (#17171a): --ink-2 passes 4.5:1, --ink-3 did not. */
+  color: var(--ink-2);
   overflow-wrap: break-word;
 }
 .project-card:hover .project-name,
@@ -956,7 +957,8 @@ input, textarea, select { font: inherit; color: inherit; }
 }
 .lightbox[hidden] { display: none; }
 
-body.lb-open { overflow: hidden; }
+/* Scroll lock: keep the page behind a gallery/lightbox still (no iOS scroll-through). */
+body.lb-open { overflow: hidden; position: fixed; inset: 0 0 auto 0; width: 100%; }
 
 .lb-bar {
   display: flex;
@@ -1513,6 +1515,34 @@ body.lb-open { overflow: hidden; }
 .contact-list a:hover,
 .contact-list a:focus-visible { background-size: 100% 1px; }
 
+/* Copy-email row: small quiet button beside the address. */
+.contact-email-row {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
+}
+.copy-email-btn {
+  flex: none;
+  padding: 5px 12px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: none;
+  font-size: 0.66rem;
+  text-transform: uppercase;
+  letter-spacing: 0.14em;
+  color: var(--ink-2);
+  cursor: pointer;
+  transition: background-color 0.25s var(--ease), border-color 0.25s var(--ease), color 0.25s var(--ease);
+}
+.copy-email-btn:hover,
+.copy-email-btn:focus-visible { background: var(--accent); border-color: var(--accent); color: #111112; }
+.copy-email-status {
+  min-height: 1.2em;
+  font-size: 0.78rem;
+  color: var(--accent);
+}
+
 .inquiry {
   display: grid;
   gap: 22px;
@@ -1775,4 +1805,67 @@ body.lb-open { overflow: hidden; }
   .site-nav a { font-size: 0.6rem; letter-spacing: 0.08em; }
   .hero-top .label { font-size: 0.62rem; letter-spacing: 0.14em; }
   .footer-inner { flex-direction: column; }
+}
+
+/* 17. UX polish: focus rings, bigger touch targets, back-to-top -------- */
+:root:focus-within { outline: none; }
+
+/* Stronger keyboard focus on the interactive pieces that sit on images/cards. */
+.project-card:focus-visible,
+.pv-thumb:focus-visible,
+.lb-nav:focus-visible,
+.lb-close:focus-visible,
+.hero-btn:focus-visible,
+.cta:focus-visible,
+.copy-email-btn:focus-visible,
+.back-to-top:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 3px;
+}
+.pv-thumb:focus-visible { outline-offset: -3px; }
+
+/* Bigger prev/next targets on phones. */
+@media (max-width: 620px) {
+  .lb-nav { width: 56px; height: 56px; }
+}
+
+/* Back-to-top: small round button, bottom-right. Hidden until scrolled.
+   position:fixed keeps it clear of the content flow; safe-area inset keeps
+   it off the home bar on phones. */
+.back-to-top {
+  position: fixed;
+  right: max(16px, env(safe-area-inset-right));
+  bottom: max(16px, env(safe-area-inset-bottom));
+  z-index: 90;
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  border: 1px solid var(--accent);
+  border-radius: 50%;
+  background: rgba(17, 17, 18, 0.88);
+  -webkit-backdrop-filter: blur(8px);
+  backdrop-filter: blur(8px);
+  color: var(--accent);
+  font-size: 1.1rem;
+  line-height: 1;
+  opacity: 0;
+  visibility: hidden;
+  transform: translateY(8px);
+  pointer-events: none;
+  transition: opacity 0.3s var(--ease), transform 0.3s var(--ease), visibility 0.3s, background-color 0.25s var(--ease), color 0.25s var(--ease);
+}
+.back-to-top.is-visible {
+  opacity: 1;
+  visibility: visible;
+  transform: none;
+  pointer-events: auto;
+}
+.back-to-top:hover,
+.back-to-top:focus-visible { background: var(--accent); color: #111112; }
+body.lb-open .back-to-top { display: none; }
+
+@media (prefers-reduced-motion: reduce) {
+  .back-to-top { transition: none; transform: none; }
+  .copy-email-btn { transition: none; }
 }
