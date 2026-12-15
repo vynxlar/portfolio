@@ -237,11 +237,6 @@ window.PORTFOLIO = {
       },
       images: [
         {
-          src: "the-end-moveend.jpg",
-          alt: "THE END poster: big white hand-drawn lettering over dark grain, faint figure below, line This is where the movie ends.",
-          w: 6480, h: 8100
-        },
-        {
           src: "poster-yor.jpg",
           alt: "SPY×FAMILY editorial poster for Yor, made of collage and type.",
           w: 1500, h: 1876
