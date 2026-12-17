@@ -657,6 +657,17 @@ input, textarea, select { font: inherit; color: inherit; }
 }
 .shot:hover img { transform: scale(1.03); }
 
+/* Phone screenshot frame: inset, even padding, rounded corners, no trimming. */
+.shot--phone .shot-inner {
+  padding: clamp(10px, 1.2vw, 18px);
+  background: #050506;
+}
+.shot--phone img {
+  object-fit: contain;
+  border-radius: 16px;
+}
+.shot--phone:hover img { transform: none; }
+
 .shot-open {
   position: absolute;
   inset: 0;
