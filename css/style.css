@@ -592,6 +592,14 @@ input, textarea, select { font: inherit; color: inherit; }
   color: var(--ink-2);
 }
 
+.work-note {
+  margin-top: 16px;
+  max-width: 34ch;
+  font-size: 0.85rem;
+  line-height: 1.5;
+  color: var(--ink-3);
+}
+
 .work-meta {
   display: flex;
   flex-wrap: wrap;
